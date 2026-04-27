@@ -1,122 +1,537 @@
 import 'package:flutter/material.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(const CalCrushApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+// ------------------------------------------------------------
+// CalCrush MVP
+// ------------------------------------------------------------
 
-  // This widget is the root of your application.
+class CalCrushApp extends StatelessWidget {
+  const CalCrushApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'CalCrush',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        brightness: Brightness.light,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const CalCrushHomePage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+// ------------------------------------------------------------
+// Data model for daily entries
+// ------------------------------------------------------------
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
+class DayEntry {
+  final DateTime dateTime;
+  final double burnedCalories;
+  final double intakeCalories;
 
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  DayEntry({
+    required this.dateTime,
+    required this.burnedCalories,
+    required this.intakeCalories,
+  });
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+// ------------------------------------------------------------
+// Main screen
+// ------------------------------------------------------------
 
-  void _incrementCounter() {
+class CalCrushHomePage extends StatefulWidget {
+  const CalCrushHomePage({super.key});
+
+  @override
+  State<CalCrushHomePage> createState() => _CalCrushHomePageState();
+}
+
+class _CalCrushHomePageState extends State<CalCrushHomePage> {
+  // ------------------------------------------------------------
+  // Controllers
+  // ------------------------------------------------------------
+
+  final TextEditingController targetWeightController =
+  TextEditingController(text: '10');
+
+  final TextEditingController ageController =
+  TextEditingController(text: '40');
+
+  final TextEditingController weightController =
+  TextEditingController(text: '110');
+
+  final TextEditingController heightController =
+  TextEditingController(text: '180');
+
+  final TextEditingController burnedController = TextEditingController();
+
+  final TextEditingController intakeController = TextEditingController();
+
+  // ------------------------------------------------------------
+  // User setup values
+  // ------------------------------------------------------------
+
+  String selectedUnit = 'Kg - Kilograms';
+  String selectedGender = 'M - Male';
+
+  double selectedActivityFactor = 1.2;
+
+  final Map<String, double> activityFactors = {
+    'Sedentary - little/no exercise': 1.2,
+    'Lightly Active - 1-3 days/week': 1.375,
+    'Moderately Active - 3-5 days/week': 1.55,
+    'Very Active - 6-7 days/week': 1.725,
+    'Super Active - hard training': 1.9,
+  };
+
+  // ------------------------------------------------------------
+  // Logs
+  // ------------------------------------------------------------
+
+  final List<DayEntry> entries = [];
+
+  // ------------------------------------------------------------
+  // Calculation helpers
+  // ------------------------------------------------------------
+
+  double parseNumber(TextEditingController controller) {
+    return double.tryParse(controller.text.replaceAll(',', '.')) ?? 0;
+  }
+
+  double get targetWeightLoss {
+    return parseNumber(targetWeightController);
+  }
+
+  double get age {
+    return parseNumber(ageController);
+  }
+
+  double get weight {
+    return parseNumber(weightController);
+  }
+
+  double get height {
+    return parseNumber(heightController);
+  }
+
+  double get targetWeightLossInKg {
+    if (selectedUnit == 'Lbs - Pounds') {
+      return targetWeightLoss * 0.45359237;
+    }
+    return targetWeightLoss;
+  }
+
+  double get calorieGoal {
+    return targetWeightLossInKg * 7700;
+  }
+
+  double get totalBurnedCalories {
+    return entries.fold(0, (sum, entry) => sum + entry.burnedCalories);
+  }
+
+  double get totalIntakeCalories {
+    return entries.fold(0, (sum, entry) => sum + entry.intakeCalories);
+  }
+
+  double get netCalories {
+    return totalBurnedCalories - totalIntakeCalories;
+  }
+
+  double get progress {
+    if (calorieGoal <= 0) return 0;
+    return (netCalories / calorieGoal).clamp(0.0, 1.0);
+  }
+
+  double get remainingCalories {
+    return (calorieGoal - netCalories).clamp(0.0, calorieGoal);
+  }
+
+  double get burnedKg {
+    return netCalories / 7700;
+  }
+
+  double get bmr {
+    if (selectedGender == 'M - Male') {
+      return 10 * weight + 6.25 * height - 5 * age + 5;
+    } else {
+      return 10 * weight + 6.25 * height - 5 * age - 161;
+    }
+  }
+
+  double get dailyMaintenanceCalories {
+    return bmr * selectedActivityFactor;
+  }
+
+  // ------------------------------------------------------------
+  // Actions
+  // ------------------------------------------------------------
+
+  void saveEntry() {
+    final burned = double.tryParse(burnedController.text.replaceAll(',', '.'));
+    final intake = double.tryParse(intakeController.text.replaceAll(',', '.'));
+
+    final burnedValue = burned ?? 0;
+    final intakeValue = intake ?? 0;
+
+    if (burnedValue <= 0 && intakeValue <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter burned calories or intake calories.'),
+        ),
+      );
+      return;
+    }
+
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      entries.insert(
+        0,
+        DayEntry(
+          dateTime: DateTime.now(),
+          burnedCalories: burnedValue,
+          intakeCalories: intakeValue,
+        ),
+      );
+
+      burnedController.clear();
+      intakeController.clear();
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+  void resetLog() {
+    setState(() {
+      entries.clear();
+    });
+  }
+
+  // ------------------------------------------------------------
+  // UI helpers
+  // ------------------------------------------------------------
+
+  Widget buildNumberField({
+    required String label,
+    required TextEditingController controller,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      onChanged: (_) => setState(() {}),
+    );
+  }
+
+  Widget buildInfoCard({
+    required String title,
+    required String value,
+  }) {
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
+          children: [
             Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
+    );
+  }
+
+  // ------------------------------------------------------------
+  // Build
+  // ------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('CalCrush MVP'),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            onPressed: resetLog,
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Reset log',
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Setup',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            DropdownButtonFormField<String>(
+              value: selectedUnit,
+              decoration: const InputDecoration(
+                labelText: 'Unit',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'Kg - Kilograms',
+                  child: Text('Kg - Kilograms'),
+                ),
+                DropdownMenuItem(
+                  value: 'Lbs - Pounds',
+                  child: Text('Lbs - Pounds'),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  selectedUnit = value!;
+                });
+              },
+            ),
+
+            const SizedBox(height: 12),
+
+            DropdownButtonFormField<String>(
+              value: selectedGender,
+              decoration: const InputDecoration(
+                labelText: 'Gender',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'M - Male',
+                  child: Text('M - Male'),
+                ),
+                DropdownMenuItem(
+                  value: 'F - Female',
+                  child: Text('F - Female'),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  selectedGender = value!;
+                });
+              },
+            ),
+
+            const SizedBox(height: 12),
+
+            buildNumberField(
+              label: 'Target weight loss',
+              controller: targetWeightController,
+            ),
+
+            const SizedBox(height: 12),
+
+            buildNumberField(
+              label: 'Age',
+              controller: ageController,
+            ),
+
+            const SizedBox(height: 12),
+
+            buildNumberField(
+              label: 'Weight',
+              controller: weightController,
+            ),
+
+            const SizedBox(height: 12),
+
+            buildNumberField(
+              label: 'Height in cm',
+              controller: heightController,
+            ),
+
+            const SizedBox(height: 12),
+
+            DropdownButtonFormField<double>(
+              value: selectedActivityFactor,
+              decoration: const InputDecoration(
+                labelText: 'Activity factor',
+                border: OutlineInputBorder(),
+              ),
+              items: activityFactors.entries.map((entry) {
+                return DropdownMenuItem<double>(
+                  value: entry.value,
+                  child: Text('${entry.key} (${entry.value})'),
+                );
+              }).toList(),
+              onChanged: (value) {
+                setState(() {
+                  selectedActivityFactor = value!;
+                });
+              },
+            ),
+
+            const SizedBox(height: 28),
+
+            const Text(
+              'Daily Input',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            TextField(
+              controller: burnedController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Calories burned',
+                border: OutlineInputBorder(),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            TextField(
+              controller: intakeController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Calories intake',
+                border: OutlineInputBorder(),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            ElevatedButton.icon(
+              onPressed: saveEntry,
+              icon: const Icon(Icons.save),
+              label: const Text('Save Entry'),
+            ),
+
+            const SizedBox(height: 28),
+
+            const Text(
+              'Progress',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            LinearProgressIndicator(
+              value: progress,
+              minHeight: 18,
+            ),
+
+            const SizedBox(height: 10),
+
+            Text(
+              '${(progress * 100).toStringAsFixed(1)} % completed',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 18),
+            ),
+
+            const SizedBox(height: 18),
+
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              childAspectRatio: 1.55,
+              children: [
+                buildInfoCard(
+                  title: 'Calorie goal',
+                  value: '${calorieGoal.toStringAsFixed(0)} kcal',
+                ),
+                buildInfoCard(
+                  title: 'Net calories',
+                  value: '${netCalories.toStringAsFixed(0)} kcal',
+                ),
+                buildInfoCard(
+                  title: 'Remaining',
+                  value: '${remainingCalories.toStringAsFixed(0)} kcal',
+                ),
+                buildInfoCard(
+                  title: 'Burned kg',
+                  value: '${burnedKg.toStringAsFixed(2)} kg',
+                ),
+                buildInfoCard(
+                  title: 'BMR',
+                  value: '${bmr.toStringAsFixed(0)} kcal',
+                ),
+                buildInfoCard(
+                  title: 'Daily maintenance',
+                  value: '${dailyMaintenanceCalories.toStringAsFixed(0)} kcal',
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 28),
+
+            const Text(
+              'Log',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            if (entries.isEmpty)
+              const Text(
+                'No entries yet.',
+                textAlign: TextAlign.center,
+              )
+            else
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: entries.length,
+                itemBuilder: (context, index) {
+                  final entry = entries[index];
+
+                  return Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.local_fire_department),
+                      title: Text(
+                        '${entry.dateTime.day}.${entry.dateTime.month}.${entry.dateTime.year} '
+                            '${entry.dateTime.hour.toString().padLeft(2, '0')}:'
+                            '${entry.dateTime.minute.toString().padLeft(2, '0')}',
+                      ),
+                      subtitle: Text(
+                        'Burned: ${entry.burnedCalories.toStringAsFixed(0)} kcal | '
+                            'Intake: ${entry.intakeCalories.toStringAsFixed(0)} kcal',
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
