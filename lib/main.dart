@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'screens/setup_screen.dart';
 void main() {
   runApp(const CalCrushApp());
 }
@@ -20,7 +20,8 @@ class CalCrushApp extends StatelessWidget {
         useMaterial3: true,
         brightness: Brightness.light,
       ),
-      home: const CalCrushHomePage(),
+      home: const SetupScreen(),
+      //home: const CalCrushHomePage(), (*removed on 06.11.2026)
     );
   }
 }
@@ -79,6 +80,9 @@ class _CalCrushHomePageState extends State<CalCrushHomePage> {
 
   String selectedUnit = 'Kg - Kilograms';
   String selectedGender = 'M - Male';
+
+  DateTime? targetDate;
+
 
   double selectedActivityFactor = 1.2;
 
@@ -152,8 +156,21 @@ class _CalCrushHomePageState extends State<CalCrushHomePage> {
     return (calorieGoal - netCalories).clamp(0.0, calorieGoal);
   }
 
-  double get burnedKg {
-    return netCalories / 7700;
+  String get weightUnitLabel {
+    if (selectedUnit == 'Lbs - Pounds') {
+      return 'lbs';
+    }
+    return 'kg';
+  }
+
+  double get burnedWeight {
+    final burnedInKg = netCalories / 7700;
+
+    if (selectedUnit == 'Lbs - Pounds') {
+      return burnedInKg * 2.20462;
+    }
+
+    return burnedInKg;
   }
 
   double get bmr {
@@ -342,7 +359,7 @@ class _CalCrushHomePageState extends State<CalCrushHomePage> {
             const SizedBox(height: 12),
 
             buildNumberField(
-              label: 'Target weight loss',
+              label: 'Target weight loss (KG)',
               controller: targetWeightController,
             ),
 
@@ -474,8 +491,8 @@ class _CalCrushHomePageState extends State<CalCrushHomePage> {
                   value: '${remainingCalories.toStringAsFixed(0)} kcal',
                 ),
                 buildInfoCard(
-                  title: 'Burned kg',
-                  value: '${burnedKg.toStringAsFixed(2)} kg',
+                  title: 'Burned $weightUnitLabel',
+                  value: '${burnedWeight.toStringAsFixed(2)} $weightUnitLabel',
                 ),
                 buildInfoCard(
                   title: 'BMR',
